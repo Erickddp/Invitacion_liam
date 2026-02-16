@@ -64,12 +64,44 @@
             height: 2px;
             box-shadow: 0 0 10px cyan;
         }
+
+
+        /* 🕊️ DOVES LAYER */
+#doves-layer{
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50; /* arriba de todo, pero no bloquea clicks */
+  overflow: hidden;
+}
+
+.dove{
+  position: absolute;
+  width: var(--size, 44px);
+  height: auto;
+  opacity: 0.45;
+  filter: drop-shadow(0 8px 12px rgba(0,0,0,.35));
+  will-change: transform, opacity;
+  animation: dove-fly var(--dur, 6.5s) ease-in-out forwards;
+}
+
+@keyframes dove-fly{
+  0%   { opacity: 0; transform: translate(var(--x0), var(--y0)) scale(var(--scale,1)) rotate(var(--rot0,0deg)); }
+  10%  { opacity: var(--op, .9); }
+  90%  { opacity: var(--op, .9); }
+  100% { opacity: 0; transform: translate(var(--x1), var(--y1)) scale(var(--scale,1)) rotate(var(--rot1,10deg)); }
+}
+
+/* Variación de aleteo (si tu paloma es PNG se nota igual por “float”) */
+.dove::after{ content:""; }
+
     </style>
 </head>
 <body class="speed-bg">
+<div id="doves-layer" aria-hidden="true"></div>
 
     <!-- PORTADA / PÓSTER DE PELÍCULA -->
-    <section class="min-h-screen flex flex-col items-center justify-center relative p-6 text-center overflow-hidden">
+    <section id="hero" class="min-h-screen flex flex-col items-center justify-center relative p-6 text-center overflow-hidden">
         
         <!-- Efectos de fondo (Rayos rápidos) -->
         <div class="lightning top-1/4 rotate-3"></div>
@@ -246,36 +278,123 @@
 
     <script>
         // Script simple para animar elementos al hacer scroll
-        const observerOptions = {
-            threshold: 0.2
-        };
+         const observerOptions = { threshold: 0.2 };
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    const el = entry.target;
+    const video = el.querySelector('video');
+    if (entry.isIntersecting) {
+      el.classList.add('visible');
+      if (video) {
+        const playPromise = video.play();
+        if (playPromise !== undefined) playPromise.catch(() => {});
+      }
+    } else {
+      el.classList.remove('visible');
+      if (video) video.pause();
+    }
+  });
+}, observerOptions);
 
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                const el = entry.target;
-                const video = el.querySelector('video');
-                if (entry.isIntersecting) {
-                    el.classList.add('visible');
-                    if (video) {
-                        const playPromise = video.play();
-                        if (playPromise !== undefined) {
-                            playPromise.catch(() => {
-                                // Autoplay puede bloquearse en algunos navegadores; ignorar error
-                            });
-                        }
-                    }
-                } else {
-                    el.classList.remove('visible');
-                    if (video) {
-                        video.pause();
-                    }
-                }
-            });
-        }, observerOptions);
+document.querySelectorAll('.fade-in-scroll').forEach(el => observer.observe(el));
 
-        document.querySelectorAll('.fade-in-scroll').forEach(el => {
-            observer.observe(el);
-        });
+/* 🕊️ DOVES CONTROL SYSTEM - Only appears in hero section */
+const layer = document.getElementById('doves-layer');
+const DOVE_SRC = 'image.png'; // <- cambia a 'dove.png' si usas png
+let dovesEnabled = false; // Flag: activado solo cuando #hero está visible
+
+// IntersectionObserver para #hero: activa/desactiva las palomas
+const heroElement = document.getElementById('hero');
+if (heroElement) {
+  const heroObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        dovesEnabled = true; // Hero visible: activar palomas
+      } else {
+        dovesEnabled = false; // Hero no visible: desactivar y limpiar
+        layer.innerHTML = '';
+      }
+    });
+  }, { threshold: 0.1 });
+  heroObserver.observe(heroElement);
+}
+
+function spawnDove(mode = "random"){
+  if (!dovesEnabled) return; // Retornar si las palomas no están habilitadas
+  if(!layer) return;
+
+  const dove = document.createElement('img');
+  dove.className = 'dove';
+  dove.src = DOVE_SRC;
+  dove.alt = '';
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  // Tamaño / duración random
+  const size = Math.floor(34 + Math.random()*34); // 34-68px
+  const dur  = (5.5 + Math.random()*3.0).toFixed(2); // 5.5-8.5s
+  const op   = (0.55 + Math.random()*0.35).toFixed(2); // 0.55-0.9
+  const scale= (0.85 + Math.random()*0.5).toFixed(2);
+
+  // Trayectoria: izquierda->derecha o derecha->izquierda
+  const fromLeft = Math.random() > 0.5;
+  const yStart = Math.floor(vh*0.15 + Math.random()*(vh*0.55)); // zona media/alta
+  const yEnd   = yStart + Math.floor(40 + Math.random()*80);  // sube/baja leve
+
+  const x0 = fromLeft ? -size-40 : vw+40;
+  const x1 = fromLeft ? vw+40 : -size-40;
+
+  const rot0 = fromLeft ? -8 : 8;
+  const rot1 = fromLeft ? 10 : -10;
+
+  // Variación “sagrada”: si viene por scroll, sale más centrada y suave
+  const boost = (mode === "scroll") ? 0.85 : 1.0;
+
+  dove.style.setProperty('--size', size+'px');
+  dove.style.setProperty('--dur', (dur*boost)+'s');
+  dove.style.setProperty('--op', op);
+  dove.style.setProperty('--scale', scale);
+  dove.style.setProperty('--x0', x0+'px');
+  dove.style.setProperty('--y0', yStart+'px');
+  dove.style.setProperty('--x1', x1+'px');
+  dove.style.setProperty('--y1', yEnd+'px');
+  dove.style.setProperty('--rot0', rot0+'deg');
+  dove.style.setProperty('--rot1', rot1+'deg');
+
+  layer.appendChild(dove);
+
+  dove.addEventListener('animationend', () => dove.remove());
+}
+
+/* 1) Aparición random cada cierto tiempo */
+let randomTimer = setInterval(() => {
+  // probabilidad para que “de vez en cuando” no sea siempre
+  if (Math.random() < 0.55) spawnDove("random");
+}, 2600);
+
+/* 2) Aparición por scroll (cada ~450px) */
+let lastY = window.scrollY;
+let acc = 0;
+
+window.addEventListener('scroll', () => {
+  const y = window.scrollY;
+  acc += Math.abs(y - lastY);
+  lastY = y;
+
+  if (acc > 450) {
+    acc = 0;
+    spawnDove("scroll");
+  }
+}, { passive: true });
+
+/* 3) 1-2 palomas al cargar (sutil) */
+setTimeout(() => spawnDove("random"), 600);
+setTimeout(() => spawnDove("random"), 1400);
+
+
+
+
     </script>
 </body>
 </html>
